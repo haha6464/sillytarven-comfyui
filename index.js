@@ -74,7 +74,7 @@ function imageSizeForRatio(ratio) {
   return Object.hasOwn(imageAspectRatios, ratio) ? { ...imageAspectRatios[ratio] } : null;
 }
 const characterLoras = [
-  { label: "李蕊男", name: "LiRuinan_v2", colors: ["正红色", "鲜红色"] },
+  { label: "李蕊男", name: "LiRuinan_v2", colors: ["鲜红色", "正红色"] },
   { label: "杨玛果", name: "YangMaguo_v1_7500", colors: ["黄色"] },
   { label: "牟纭萱", name: "MouYunxuan_v1", colors: ["牛油果绿色"] },
   { label: "兰茜丹", name: "LanXidan_v1", colors: ["浅蓝色"] },
@@ -1530,7 +1530,7 @@ function addSettings() {
   (document.querySelector("#extensions_settings") || document.querySelector("#extensions_settings2") || document.body).append(panel);
 }
 function start() {
-  settings(); recoverStaleGenerationLocks(); debug("插件初始化", { version: "3.7.8" }); bindGenerationClickHandler(); bindSidebarTracking(); ensureSidebar(); addSettings(); decorateMessages();
+  settings(); recoverStaleGenerationLocks(); debug("插件初始化", { version: "3.7.9" }); bindGenerationClickHandler(); bindSidebarTracking(); ensureSidebar(); addSettings(); decorateMessages();
   setTimeout(updateActiveMessage);
   observeGalleryChanges();
   eventSource.on(event_types.CHAT_LOADED, recoverAfterChatLoad);

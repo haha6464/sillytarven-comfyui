@@ -399,7 +399,7 @@ assert(actions.includes('align-items: center'));
   ui = openModal(9);
   ui.sliders[0].value = '0'; ui.sliders[0].events.input();
   assert.equal(ui.content.value,'鲜红色丝带。','Selecting the same character does not normalize an existing color alias');
-  const roleColors = ['正红色','黄色','牛油果绿色','浅蓝色','蓝紫色','粉色','藏青色','棕色'];
+  const roleColors = ['鲜红色','黄色','牛油果绿色','浅蓝色','蓝紫色','粉色','藏青色','棕色'];
   for (let i=0;i<roleColors.length;i++) {
     ui.content.value = roleColors[i] + '丝带，' + roleColors[i] + '发饰，黑色鞋子。';
     ui.sliders[0].value = String((i+1)%roleColors.length); ui.sliders[0].events.input();
