@@ -74,14 +74,14 @@ function imageSizeForRatio(ratio) {
   return Object.hasOwn(imageAspectRatios, ratio) ? { ...imageAspectRatios[ratio] } : null;
 }
 const characterLoras = [
-  { label: "李蕊男", name: "LiRuinan_v2" },
-  { label: "杨玛果", name: "YangMaguo_v1_7500" },
-  { label: "牟纭萱", name: "MouYunxuan_v1" },
-  { label: "兰茜丹", name: "LanXidan_v1" },
-  { label: "尹施又", name: "YinShiyou_v1_9500" },
-  { label: "周心怡", name: "ZhouXinyi_v1" },
-  { label: "曾思齐", name: "ZengSiqi_v1" },
-  { label: "张艺怀", name: "ZhangYihuai_v1" }
+  { label: "李蕊男", name: "LiRuinan_v2", colors: ["正红色", "鲜红色"] },
+  { label: "杨玛果", name: "YangMaguo_v1_7500", colors: ["黄色"] },
+  { label: "牟纭萱", name: "MouYunxuan_v1", colors: ["牛油果绿色"] },
+  { label: "兰茜丹", name: "LanXidan_v1", colors: ["浅蓝色"] },
+  { label: "尹施又", name: "YinShiyou_v1_9500", colors: ["蓝紫色"] },
+  { label: "周心怡", name: "ZhouXinyi_v1", colors: ["粉色"] },
+  { label: "曾思齐", name: "ZengSiqi_v1", colors: ["藏青色"] },
+  { label: "张艺怀", name: "ZhangYihuai_v1", colors: ["棕色"] }
 ];
 const addedCharacterLoras = ["ZengSiqi_v1", "ZhangYihuai_v1"];
 const zoomLoraName = "zoom_krea2_loraholic";
@@ -1115,6 +1115,9 @@ function showSummaryModal(mesId) {
     const previousCharacter = loraState.characters.find(item => item.name === loraControls.character);
     if (previousCharacter && previousCharacter.name !== character.name) {
       content.value = content.value.replaceAll(previousCharacter.label, character.label);
+      for (const color of previousCharacter.colors) {
+        content.value = content.value.replaceAll(color, character.colors[0]);
+      }
     }
     loraControls.character = character.name;
     settings().lastCharacterLora = character.name;
@@ -1527,7 +1530,7 @@ function addSettings() {
   (document.querySelector("#extensions_settings") || document.querySelector("#extensions_settings2") || document.body).append(panel);
 }
 function start() {
-  settings(); recoverStaleGenerationLocks(); debug("插件初始化", { version: "3.7.7" }); bindGenerationClickHandler(); bindSidebarTracking(); ensureSidebar(); addSettings(); decorateMessages();
+  settings(); recoverStaleGenerationLocks(); debug("插件初始化", { version: "3.7.8" }); bindGenerationClickHandler(); bindSidebarTracking(); ensureSidebar(); addSettings(); decorateMessages();
   setTimeout(updateActiveMessage);
   observeGalleryChanges();
   eventSource.on(event_types.CHAT_LOADED, recoverAfterChatLoad);

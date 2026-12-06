@@ -345,7 +345,9 @@ assert(actions.includes('align-items: center'));
   releaseSave(); await switchingSubmit;
   assert.equal(generated.length, beforeFailedSubmit, 'Switching chats while saving prevents generation in the wrong chat');
   context.saveChatConditional = async () => {};
-  const namePrompt = '李蕊男站在窗边，张艺怀在远处，李蕊男转身。';
+  const namePrompt = '李蕊男穿着正红色上衣和鲜红色裙子，张艺怀穿着棕色外套在远处，李蕊男转身。';
+  const yangPrompt = '杨玛果穿着黄色上衣和黄色裙子，张艺怀穿着棕色外套在远处，杨玛果转身。';
+  const zhangPrompt = '张艺怀穿着棕色上衣和棕色裙子，张艺怀穿着棕色外套在远处，张艺怀转身。';
   context.chat[7] = { extra: { sceneDrawPrompt: namePrompt, sceneDrawConfig: {
     prompt: namePrompt, aspectRatio: '1:1', loraControls: {character:'LiRuinan_v4',penisSize:0,zoom:0}
   } } };
@@ -353,21 +355,21 @@ assert(actions.includes('align-items: center'));
   ui = openModal(7);
   ui.content.value += ' 灯光柔和。';
   ui.sliders[0].value = '1'; ui.sliders[0].events.input();
-  assert.equal(ui.content.value, '杨玛果站在窗边，张艺怀在远处，杨玛果转身。 灯光柔和。', 'Replace all old-role names while preserving other people and manual edits');
+  assert.equal(ui.content.value, yangPrompt + ' 灯光柔和。', 'Replace names and both red aliases while preserving other characters, colors and manual edits');
   ui.sliders[0].value = '2'; ui.sliders[0].events.input();
-  assert.equal(ui.content.value, '牟纭萱站在窗边，张艺怀在远处，牟纭萱转身。 灯光柔和。', 'Sequential slider changes use the previous selected role');
+  assert.equal(ui.content.value, '牟纭萱穿着牛油果绿色上衣和牛油果绿色裙子，张艺怀穿着棕色外套在远处，牟纭萱转身。 灯光柔和。', 'Sequential slider changes use the previous selected role and color');
   assert.equal(JSON.stringify(context.chat[7].extra), storedNameConfig, 'Slider edits do not save message configuration');
   ui.modal.events.click({target:ui.modal});
   ui = openModal(7);
   assert.equal(ui.content.value, namePrompt, 'Closing without saving discards automatic replacements');
   ui.sliders[0].value = '1'; ui.sliders[0].events.input();
   await ui.saveButton.events.click();
-  assert.equal(context.chat[7].extra.sceneDrawConfig.prompt, namePrompt.replaceAll('李蕊男','杨玛果'));
+  assert.equal(context.chat[7].extra.sceneDrawConfig.prompt, yangPrompt);
   ui = openModal(7);
   assert.equal(ui.sliders[0].value, '1');
   ui.sliders[0].value = '7'; ui.sliders[0].events.input();
   await ui.submit.events.click();
-  assert.equal(generated.at(-1)[2], namePrompt.replaceAll('李蕊男','张艺怀'));
+  assert.equal(generated.at(-1)[2], zhangPrompt);
   assert.equal(context.chat[7].extra.sceneDrawConfig.loraControls.character, 'ZhangYihuai_v1');
   ui = openModal(7);
   ui.content.value = 'An empty landscape with warm lighting.';
@@ -391,5 +393,23 @@ assert(actions.includes('align-items: center'));
   assert.equal(context.chat[8].extra.sceneDrawConfig.loraControls.character,'LiRuinan_v4','An existing v2 selection follows a newly configured v4 workflow');
   await ui.submit.events.click();
   assert.equal(generated.at(-1)[4].character,'LiRuinan_v4');
+  context.chat[9] = { extra: { sceneDrawConfig: {
+    prompt: '鲜红色丝带。', aspectRatio: '1:1', loraControls: {character:'LiRuinan_v4',penisSize:0,zoom:0}
+  } } };
+  ui = openModal(9);
+  ui.sliders[0].value = '0'; ui.sliders[0].events.input();
+  assert.equal(ui.content.value,'鲜红色丝带。','Selecting the same character does not normalize an existing color alias');
+  const roleColors = ['正红色','黄色','牛油果绿色','浅蓝色','蓝紫色','粉色','藏青色','棕色'];
+  for (let i=0;i<roleColors.length;i++) {
+    ui.content.value = roleColors[i] + '丝带，' + roleColors[i] + '发饰，黑色鞋子。';
+    ui.sliders[0].value = String((i+1)%roleColors.length); ui.sliders[0].events.input();
+    const color = roleColors[(i+1)%roleColors.length];
+    assert.equal(ui.content.value,color+'丝带，'+color+'发饰，黑色鞋子。','All eight role colors are replaced independently of names, including switching back to red');
+  }
+  assert.equal(context.chat[9].extra.sceneDrawConfig.prompt,'鲜红色丝带。','Color changes remain unsaved until Save or Submit');
+  ui.sliders[0].value = '1'; ui.sliders[0].events.input();
+  assert.equal(ui.content.value,'黄色丝带，黄色发饰，黑色鞋子。');
+  await ui.saveButton.events.click();
+  assert.equal(context.chat[9].extra.sceneDrawConfig.prompt,'黄色丝带，黄色发饰，黑色鞋子。');
   console.log('Summary modal: save without generation, per-message snapshots, reload, global fallback, zero values, discarded edits, save failures and chat switches passed.');
 })().catch(error => { console.error(error); process.exitCode = 1; });
