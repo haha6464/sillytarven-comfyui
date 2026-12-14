@@ -29,6 +29,8 @@ assert.equal(entries.find(entry => entry.name.startsWith('penis_size')).strength
 assert.equal(context.loraControlState().character, names[0]);
 assert.equal(context.loraControlState().zoom, 0);
 assert.equal(context.loraControlState().penisSize, -1, 'Use workflow strength until the user chooses a value');
+assert.equal(context.loraControlState().sizeDiffSupported, true);
+assert.equal(context.loraControlState().sizeDiff, 0);
 for (const character of names) {
   for (let zoom = -12; zoom <= 0; zoom += .5) {
     const workflow = context.workflowWithPrompt('edited scene', { width: 1400, height: 1050 }, { character, zoom });
@@ -68,6 +70,49 @@ for (const character of names) {
   }
 }
 assert.equal(conf.workflow, JSON.stringify(original), 'Slider changes only affect the submitted workflow');
+const diffName = 'size_diff_krea2_loraholic';
+for (let sizeDiff = -5; sizeDiff <= 5; sizeDiff += .5) {
+  const workflow = context.workflowWithPrompt('scene', null, {sizeDiff});
+  const result = workflow['3'].inputs.loras.__value__;
+  const entry = result.find(item => item.name === diffName);
+  assert.equal(entry.strength,sizeDiff);
+  assert.equal(entry.clipStrength,sizeDiff);
+  assert.equal(entry.active,true);
+  assert(workflow['3'].inputs.text.includes('<lora:'+diffName+':'+sizeDiff.toFixed(2)+':'+sizeDiff.toFixed(2)+'>'));
+  assert.equal(workflow['3'].inputs.text.match(/<lora:size_diff_krea2_loraholic:/g).length,1);
+  for (const other of entries.filter(item=>item.name!==diffName)) {
+    assert.equal(JSON.stringify(result.find(item=>item.name===other.name)),JSON.stringify(other),'Adjusting size_diff alone preserves other LoRAs');
+  }
+}
+assert.equal(conf.workflow,JSON.stringify(original),'Size difference never rewrites the saved workflow');
+conf.lastSizeDiffLora=-2.5;
+assert.equal(context.loraControlState().sizeDiff,-2.5);
+conf.lastSizeDiffLora=0;
+assert.equal(context.loraControlState().sizeDiff,0,'Remember zero');
+conf.lastSizeDiffLora='invalid';
+assert.equal(context.loraControlState().sizeDiff,0);
+conf.lastSizeDiffLora=null;
+assert.equal(context.sizeDiffLoraValue(-99),-5);
+assert.equal(context.sizeDiffLoraValue(99),5);
+assert.equal(context.sizeDiffLoraValue(2.3),2.5);
+for (const value of [null,undefined,'',NaN,Infinity,'invalid']) assert.equal(context.sizeDiffLoraValue(value),null);
+assert.throws(()=>context.workflowWithPrompt('scene',null,{sizeDiff:'invalid'}),/size_diff LoRA/);
+const diffPathWorkflow=JSON.parse(conf.workflow);
+const diffPathEntry=diffPathWorkflow['3'].inputs.loras.__value__.find(item=>item.name===diffName);
+diffPathEntry.name='folder\\'+diffName+'.safetensors';
+diffPathEntry.active=false; diffPathEntry.strength=-1.5;
+conf.workflow=JSON.stringify(diffPathWorkflow);
+assert.equal(context.loraControlState().sizeDiff,-1.5,'First use follows the workflow strength');
+const diffPathResult=context.workflowWithPrompt('scene',null,{sizeDiff:2});
+assert.equal(diffPathResult['3'].inputs.loras.__value__.find(item=>item.name===diffPathEntry.name).active,true);
+assert(diffPathResult['3'].inputs.text.includes('<lora:'+diffPathEntry.name+':2.00:2.00>'));
+const legacyWorkflow=JSON.parse(JSON.stringify(original));
+legacyWorkflow['3'].inputs.loras.__value__=legacyWorkflow['3'].inputs.loras.__value__.filter(item=>item.name!==diffName);
+conf.workflow=JSON.stringify(legacyWorkflow);
+assert.equal(context.loraControlState().sizeDiffSupported,false);
+assert.throws(()=>context.workflowWithPrompt('scene',null,{sizeDiff:0}),/size_diff LoRA/);
+assert.doesNotThrow(()=>context.workflowWithPrompt('scene',null,{sizeDiff:null}));
+conf.workflow=JSON.stringify(original);
 conf.lastPenisSizeLora = 0;
 assert.equal(context.loraControlState().penisSize, 0, 'Remember zero without replacing it with the default');
 conf.lastPenisSizeLora = 3.5;
@@ -147,4 +192,4 @@ assert.doesNotThrow(() => context.workflowWithPrompt('scene', null, { character:
 conf.workflow = '{}';
 assert.equal(context.loraControlState().characters.length, 0);
 assert.equal(context.loraControlState().zoomSupported, false);
-console.log('LoRA controls: 8 characters, saved-workflow compatibility, zoom, size, validation and memory passed.');
+console.log('LoRA controls: 8 characters, saved-workflow compatibility, zoom, size, size_diff, validation and memory passed.');

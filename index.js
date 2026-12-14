@@ -8,7 +8,7 @@ let generationClickHandlerBound = false;
 
 // Supplied Krea workflow, already in ComfyUI API format.
 const defaultWorkflow = {
-  "3": { "inputs": { "text": "<lora:LiRuinan_v2:1.00>, <lora:YangMaguo_v1_7500:1.00>, <lora:MouYunxuan_v1:1.00>, <lora:LanXidan_v1:1.00>, <lora:YinShiyou_v1_9500:1.00>, <lora:ZhouXinyi_v1:1.00>, <lora:breast_size_v2_krea2_loraholic:1.00>, <lora:penis_size_krea2_v2_loraholic:-1.00:-1.00>, <lora:zoom_krea2_loraholic:0.00>, <lora:SNOFS_krea_v1_6:0.80>", "loras": { "__value__": [
+  "3": { "inputs": { "text": "<lora:LiRuinan_v2:1.00>, <lora:YangMaguo_v1_7500:1.00>, <lora:MouYunxuan_v1:1.00>, <lora:LanXidan_v1:1.00>, <lora:YinShiyou_v1_9500:1.00>, <lora:ZhouXinyi_v1:1.00>, <lora:breast_size_v2_krea2_loraholic:1.00>, <lora:penis_size_krea2_v2_loraholic:-1.00:-1.00>, <lora:zoom_krea2_loraholic:0.00>, <lora:size_diff_krea2_loraholic:0.00:0.00>, <lora:SNOFS_krea_v1_6:0.80>", "loras": { "__value__": [
     { "name": "LiRuinan_v2", "strength": "1.00", "active": true, "expanded": false, "clipStrength": "1.00", "selected": false, "locked": false },
     { "name": "YangMaguo_v1_7500", "strength": 1, "active": false, "expanded": false, "clipStrength": 1, "selected": false, "locked": false },
     { "name": "MouYunxuan_v1", "strength": 1, "active": false, "expanded": false, "clipStrength": 1, "selected": false, "locked": false },
@@ -20,6 +20,7 @@ const defaultWorkflow = {
     { "name": "breast_size_v2_krea2_loraholic", "strength": "-1.00", "active": true, "expanded": false, "clipStrength": "-1.00", "selected": false, "locked": false },
     { "name": "penis_size_krea2_v2_loraholic", "strength": "-1.00", "active": true, "expanded": false, "clipStrength": "-1.00", "selected": false, "locked": false },
     { "name": "zoom_krea2_loraholic", "strength": "0.00", "active": true, "expanded": false, "clipStrength": "0.00", "selected": false, "locked": false },
+    { "name": "size_diff_krea2_loraholic", "strength": "0.00", "active": true, "expanded": false, "clipStrength": "0.00", "selected": false, "locked": false },
     { "name": "SNOFS_krea_v1_6", "strength": 0.80, "active": true, "expanded": false, "clipStrength": 0.80, "selected": false, "locked": false }
   ] }, "model": ["10", 0], "clip": ["6", 0] }, "class_type": "Lora Loader (LoraManager)" },
   "5": { "inputs": { "text": "{{prompt}}", "clip": ["3", 1] }, "class_type": "CLIPTextEncode" },
@@ -37,7 +38,7 @@ const defaultWorkflow = {
 
 const defaults = {
   enabled: true, sidebarSide: "right", lastAspectRatio: "", comfyUrl: "http://127.0.0.1:8188", useComfyProxy: true,
-  lastCharacterLora: "", lastPenisSizeLora: null, lastZoomLora: null,
+  lastCharacterLora: "", lastPenisSizeLora: null, lastZoomLora: null, lastSizeDiffLora: null,
   workflow: JSON.stringify(defaultWorkflow, null, 2), positiveNodeId: "5", positiveInputName: "text",
   llmBaseUrl: "", llmApiKey: "", llmModel: "", llmUseProxy: true, llmTemperature: 0.3,
   modelName: "krea2_turbo_fp8_scaled.safetensors", clipName: "qwen3VLInstruct4bHeretic_int8Convrot.safetensors", vaeName: "qwen_image_vae.safetensors",
@@ -86,6 +87,7 @@ const characterLoras = [
 const addedCharacterLoras = ["ZengSiqi_v1", "ZhangYihuai_v1"];
 const zoomLoraName = "zoom_krea2_loraholic";
 const penisSizeLoraName = "penis_size_krea2_v2_loraholic";
+const sizeDiffLoraName = "size_diff_krea2_loraholic";
 function loraName(name) {
   return String(name || "").split(/[\\/]/).pop().replace(/\.(safetensors|ckpt|pt)$/i, "");
 }
@@ -98,6 +100,11 @@ function penisSizeLoraValue(value) {
   if (value === null || value === undefined || value === "") return null;
   const number = Number(value);
   return Number.isFinite(number) ? Math.max(-8, Math.min(5, Math.round(number * 2) / 2)) : null;
+}
+function sizeDiffLoraValue(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.max(-5, Math.min(5, Math.round(number * 2) / 2)) : null;
 }
 function loraManagerInputs(workflow) {
   return Object.values(workflow).filter(node => node?.class_type === "Lora Loader (LoraManager)" && Array.isArray(node.inputs?.loras?.__value__)).map(node => node.inputs);
@@ -144,11 +151,13 @@ function loraControlState() {
   const character = characters.find(item => characterLoraName(item.name) === characterLoraName(conf.lastCharacterLora))?.name || loraName(activeCharacter?.name) || characters[0]?.name || null;
   const zoom = entries.find(entry => loraName(entry.name) === zoomLoraName);
   const penisSize = entries.find(entry => loraName(entry.name) === penisSizeLoraName);
+  const sizeDiff = entries.find(entry => loraName(entry.name) === sizeDiffLoraName);
   return { characters, character, zoomSupported: Boolean(zoom), zoom: zoomLoraValue(conf.lastZoomLora) ?? zoomLoraValue(zoom?.strength) ?? 0,
-    penisSizeSupported: Boolean(penisSize), penisSize: penisSizeLoraValue(conf.lastPenisSizeLora) ?? penisSizeLoraValue(penisSize?.strength) ?? -1 };
+    penisSizeSupported: Boolean(penisSize), penisSize: penisSizeLoraValue(conf.lastPenisSizeLora) ?? penisSizeLoraValue(penisSize?.strength) ?? -1,
+    sizeDiffSupported: Boolean(sizeDiff), sizeDiff: sizeDiffLoraValue(conf.lastSizeDiffLora) ?? sizeDiffLoraValue(sizeDiff?.strength) ?? 0 };
 }
 function applyLoraControls(workflow, controls) {
-  if (!controls || (!controls.character && controls.zoom == null && controls.penisSize == null)) return;
+  if (!controls || (!controls.character && controls.zoom == null && controls.penisSize == null && controls.sizeDiff == null)) return;
   const inputsList = loraManagerInputs(workflow);
   const availableCharacters = workflowCharacterLoras(inputsList.flatMap(inputs => inputs.loras.__value__));
   const selectedCharacter = availableCharacters.find(item => characterLoraName(item.name) === characterLoraName(controls.character));
@@ -159,10 +168,12 @@ function applyLoraControls(workflow, controls) {
   }
   const zoom = zoomLoraValue(controls.zoom);
   const penisSize = penisSizeLoraValue(controls.penisSize);
+  const sizeDiff = sizeDiffLoraValue(controls.sizeDiff);
   if (character && (!selectedCharacter || !inputsList.some(inputs => inputs.loras.__value__.some(entry => loraName(entry.name) === character)))) throw new Error("工作流中找不到所选角色 LoRA。");
   if (controls.zoom !== null && controls.zoom !== undefined && (zoom === null || !inputsList.some(inputs => inputs.loras.__value__.some(entry => loraName(entry.name) === zoomLoraName)))) throw new Error("工作流中找不到 zoom LoRA 或参数无效。");
   if (controls.penisSize != null && (penisSize === null || !inputsList.some(inputs => inputs.loras.__value__.some(entry => loraName(entry.name) === penisSizeLoraName)))) throw new Error("工作流中找不到 penis_size LoRA 或参数无效。");
-  const strengthControls = [[zoomLoraName, zoom], [penisSizeLoraName, penisSize]].filter(([, value]) => value !== null);
+  if (controls.sizeDiff != null && (sizeDiff === null || !inputsList.some(inputs => inputs.loras.__value__.some(entry => loraName(entry.name) === sizeDiffLoraName)))) throw new Error("工作流中找不到 size_diff LoRA 或参数无效。");
+  const strengthControls = [[zoomLoraName, zoom], [penisSizeLoraName, penisSize], [sizeDiffLoraName, sizeDiff]].filter(([, value]) => value !== null);
   for (const inputs of inputsList) {
     const entries = inputs.loras.__value__;
     for (const entry of entries) {
@@ -182,10 +193,12 @@ function applyLoraControls(workflow, controls) {
     const selected = entries.find(entry => loraName(entry.name) === character);
     const zoomEntry = entries.find(entry => loraName(entry.name) === zoomLoraName);
     const penisSizeEntry = entries.find(entry => loraName(entry.name) === penisSizeLoraName);
+    const sizeDiffEntry = entries.find(entry => loraName(entry.name) === sizeDiffLoraName);
     const tags = [text];
     if (selected) tags.push("<lora:" + selected.name + ":" + selected.strength + ":" + (selected.clipStrength ?? selected.strength) + ">");
     if (penisSize !== null && penisSizeEntry) tags.push("<lora:" + penisSizeEntry.name + ":" + penisSize.toFixed(2) + ":" + penisSize.toFixed(2) + ">");
     if (zoom !== null && zoomEntry) tags.push("<lora:" + zoomEntry.name + ":" + zoom.toFixed(2) + ">");
+    if (sizeDiff !== null && sizeDiffEntry) tags.push("<lora:" + sizeDiffEntry.name + ":" + sizeDiff.toFixed(2) + ":" + sizeDiff.toFixed(2) + ">");
     inputs.text = tags.filter(Boolean).join(", ");
   }
 }
@@ -1087,8 +1100,9 @@ function showSummaryModal(mesId) {
     if (workflowCharacter) loraState.character = workflowCharacter.name;
     loraState.penisSize = penisSizeLoraValue(saved.penisSize) ?? loraState.penisSize;
     loraState.zoom = zoomLoraValue(saved.zoom) ?? loraState.zoom;
+    loraState.sizeDiff = sizeDiffLoraValue(saved.sizeDiff) ?? loraState.sizeDiff;
   }
-  const loraControls = { character: loraState.character, penisSize: loraState.penisSizeSupported ? loraState.penisSize : null, zoom: loraState.zoomSupported ? loraState.zoom : null };
+  const loraControls = { character: loraState.character, penisSize: loraState.penisSizeSupported ? loraState.penisSize : null, zoom: loraState.zoomSupported ? loraState.zoom : null, sizeDiff: loraState.sizeDiffSupported ? loraState.sizeDiff : null };
   const sliders = document.createElement("div");
   sliders.className = "scene-draw-lora-sliders";
   const addSlider = (name, min, max, step, value, disabled, onInput, displayValue) => {
@@ -1135,6 +1149,12 @@ function showSummaryModal(mesId) {
     settings().lastZoomLora = loraControls.zoom;
     save();
   }, value => "zoom " + (-value).toFixed(1));
+  addSlider("size_diff LoRA", -5, 5, .5, loraState.sizeDiff, !loraState.sizeDiffSupported, value => {
+    if (!loraState.sizeDiffSupported) return;
+    loraControls.sizeDiff = sizeDiffLoraValue(value);
+    settings().lastSizeDiffLora = loraControls.sizeDiff;
+    save();
+  }, value => "size_diff " + value.toFixed(1));
   let firstRadio;
   let selectedRadio;
   [["竖版", "9:16", "3:4"], ["横版", "16:9", "4:3"], ["", "1:1"]].forEach(([heading, ...options]) => {
@@ -1530,7 +1550,7 @@ function addSettings() {
   (document.querySelector("#extensions_settings") || document.querySelector("#extensions_settings2") || document.body).append(panel);
 }
 function start() {
-  settings(); recoverStaleGenerationLocks(); debug("插件初始化", { version: "3.7.9" }); bindGenerationClickHandler(); bindSidebarTracking(); ensureSidebar(); addSettings(); decorateMessages();
+  settings(); recoverStaleGenerationLocks(); debug("插件初始化", { version: "3.8.0" }); bindGenerationClickHandler(); bindSidebarTracking(); ensureSidebar(); addSettings(); decorateMessages();
   setTimeout(updateActiveMessage);
   observeGalleryChanges();
   eventSource.on(event_types.CHAT_LOADED, recoverAfterChatLoad);
