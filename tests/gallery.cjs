@@ -49,7 +49,11 @@ const node = className => result().children.find(x => x.className === className)
 (async () => {
   ctx.renderImage(0);
   assert.equal(node('scene-draw-result-image').src, '/old.png');
-  ctx.appendGalleryImage(message, '/new.png', 'new scene');
+  const birthConfig={width:900,height:1600,aspectRatio:'9:16',loraControls:{character:'LiRuinan_v2'}};
+  ctx.appendGalleryImage(message, '/new.png', 'new scene', birthConfig);
+  birthConfig.width=1200;birthConfig.loraControls.character='changed';
+  assert.equal(message.extra.sceneDrawImages.at(-1).config.width,900,'Each image retains its own generation size');
+  assert.equal(message.extra.sceneDrawImages.at(-1).config.loraControls.character,'LiRuinan_v2','Image metadata is an independent snapshot');
   ctx.renderImage(0);
   assert.equal(message.extra.sceneDrawImages.length, 2);
   assert.equal(node('scene-draw-result-image').src, '/new.png');

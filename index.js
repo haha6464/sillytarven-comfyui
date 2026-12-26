@@ -781,8 +781,10 @@ function deferGalleryImages(result, message, image, url) {
     for (const pending of deferredGalleryImages.values()) galleryImageObserver.observe(pending.target);
   } else galleryImageObserver.observe(entry.target);
 }
-function appendGalleryImage(message, url, prompt) {
-  const images = [...galleryImages(message), { url, prompt }];
+function appendGalleryImage(message, url, prompt, config) {
+  const image = { url, prompt };
+  if (config) image.config = JSON.parse(JSON.stringify(config));
+  const images = [...galleryImages(message), image];
   message.extra ||= {};
   message.extra.sceneDrawImages = images;
   message.extra.sceneDrawImageIndex = images.length - 1;
@@ -915,6 +917,7 @@ async function generateFromSummary(mesId, message, prompt, aspectRatio, loraCont
     notify("error", "请选择图片比例。");
     return;
   }
+  const imageConfig = { ...imageSize, aspectRatio, loraControls: { ...loraControls } };
   runningGenerations.add(generationKey);
   const job = {};
   imageGenerations.set(message, job);
@@ -923,17 +926,17 @@ async function generateFromSummary(mesId, message, prompt, aspectRatio, loraCont
     message.extra.sceneDrawImages ||= galleryImages(message);
     message.extra.sceneDrawPrompt = prompt;
     message.extra.sceneDrawAspectRatio = aspectRatio;
-    if (loraControls) message.extra.sceneDrawLoraControls = { ...loraControls };
-    message.extra.sceneDrawConfig = { prompt, aspectRatio, loraControls: { ...loraControls } };
+    if (loraControls) message.extra.sceneDrawLoraControls = { ...imageConfig.loraControls };
+    message.extra.sceneDrawConfig = { prompt, aspectRatio, loraControls: { ...imageConfig.loraControls } };
     setWorkflowState(mesId, message, "submitting", "已确认场景总结，正在提交工作流");
     await saveChatConditional();
-    const image = await generateImage(prompt, (step, detail, progress) => setWorkflowState(mesId, message, step, detail, progress), imageSize, loraControls, job);
+    const image = await generateImage(prompt, (step, detail, progress) => setWorkflowState(mesId, message, step, detail, progress), imageSize, imageConfig.loraControls, job);
     if (job.interruptPromise) await job.interruptPromise.catch(() => {});
     if (job.cancelled) throw new Error("本次生图已中断。");
     imageGenerations.delete(message);
     setWorkflowState(mesId, message, "generating", "图片已生成，正在保存到酒馆");
     const savedImage = await persistImage(image);
-    appendGalleryImage(message, savedImage, prompt);
+    appendGalleryImage(message, savedImage, prompt, imageConfig);
     renderImage(mesId, savedImage, prompt);
     setWorkflowState(mesId, message, "completed", "图片生成完成，可在下方查看");
     await saveChatConditional();
@@ -1442,6 +1445,50 @@ function addHeading(text) {
   heading.textContent = text;
   return heading;
 }
+function addChatExportSettings(content) {
+  content.append(addHeading('聊天导出'));
+  const selection = document.createElement('input');
+  selection.type = 'text';
+  selection.placeholder = '留空全部，例如 1 或 1,3';
+  const button = document.createElement('button');
+  button.type = 'button'; button.className = 'menu_button'; button.textContent = '导出当前聊天 ZIP';
+  const status = statusLine();
+  status.textContent = '保留全部消息，图片按序号筛选。';
+  let controller;
+  button.addEventListener('click', async () => {
+    if (controller) { controller.abort(); return; }
+    try {
+      const context = getContext();
+      if (!context.chatId || !chat.length) throw new Error('请先打开一个聊天。');
+      controller = new AbortController();
+      selection.disabled = true; button.textContent = '取消导出';
+      setStatus(status, true, '正在准备导出…');
+      const messages = JSON.parse(JSON.stringify(chat));
+      const chatInfo = JSON.parse(JSON.stringify({ chatId: context.chatId, userName: context.name1, characterName: context.name2, metadata: context.chatMetadata }));
+      const { parseImageSelection, buildChatArchive, downloadArchive } = await import('./chat-export.js');
+      if (controller.signal.aborted) throw new DOMException('导出已取消。', 'AbortError');
+      const indices = parseImageSelection(selection.value);
+      const result = await buildChatArchive({
+        messages, chatInfo, selection: indices, signal: controller.signal,
+        onProgress: ({ completed, total }) => setStatus(status, true, '正在打包图片 ' + completed + '/' + total)
+      });
+      if (controller.signal.aborted) { setStatus(status, true, '导出已取消。'); return; }
+      if (indices && result.imageCount === 0) {
+        setStatus(status, false, '当前聊天没有所选序号的图片。');
+        return;
+      }
+      downloadArchive(result.blob, chatInfo.chatId + (indices ? '-图片' + indices.join(',') : '-全部图片'));
+      setStatus(status, true, '已导出 ' + messages.length + ' 条消息、' + result.imageCount + ' 张图片。');
+      notify('success', '聊天 ZIP 已导出。');
+    } catch (error) {
+      if (controller?.signal.aborted || error.name === 'AbortError') setStatus(status, true, '导出已取消。');
+      else { setStatus(status, false, error.message); notify('error', error.message); }
+    } finally {
+      controller = null; selection.disabled = false; button.textContent = '导出当前聊天 ZIP';
+    }
+  });
+  content.append(settingField('图片序号（对每条 AI 消息生效）', selection), button, status);
+}
 function addSettings() {
   if (document.querySelector("#scene-draw-settings")) return;
   const panel = document.createElement("details");
@@ -1546,11 +1593,13 @@ function addSettings() {
     try { await imageFileService('track'); notify('success', '图片清理服务已连接。'); }
     catch (error) { notify('error', error.message); }
   });
-  content.append(cleanupTest); panel.append(content);
+  content.append(cleanupTest);
+  addChatExportSettings(content);
+  panel.append(content);
   (document.querySelector("#extensions_settings") || document.querySelector("#extensions_settings2") || document.body).append(panel);
 }
 function start() {
-  settings(); recoverStaleGenerationLocks(); debug("插件初始化", { version: "3.8.0" }); bindGenerationClickHandler(); bindSidebarTracking(); ensureSidebar(); addSettings(); decorateMessages();
+  settings(); recoverStaleGenerationLocks(); debug("插件初始化", { version: "3.9.0" }); bindGenerationClickHandler(); bindSidebarTracking(); ensureSidebar(); addSettings(); decorateMessages();
   setTimeout(updateActiveMessage);
   observeGalleryChanges();
   eventSource.on(event_types.CHAT_LOADED, recoverAfterChatLoad);
